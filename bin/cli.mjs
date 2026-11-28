@@ -5,6 +5,7 @@ import { overview, zoom, frames, transcribeSource, acquireMedia, VERSION } from 
 import { startMcpServer, fullEnvironment } from '../src/mcp-server.mjs';
 import { downloadWhisperModel, DEFAULT_WHISPER_MODEL, WHISPER_MODELS } from '../src/transcribe.mjs';
 import { geminiAnalyze } from '../src/gemini.mjs';
+import { installDeconstructorSkill } from '../src/installer.mjs';
 
 const HELP = `video-deconstructor ${VERSION}
 
@@ -23,6 +24,7 @@ Usage:
   video-deconstructor transcribe <url|file> [--start T] [--end T] [--model M] [--language L] [--translate]
   video-deconstructor gemini <url|file> [--prompt TEXT | --prompt-file F] [--model M]
                              [--start T] [--end T] [--fps N] [--agentic]   Needs GEMINI_API_KEY
+  video-deconstructor install-skill [--global | --dir <workspace>] [--target copilot,claude,cursor,agents] [--with-mcp]
   video-deconstructor mcp            Start the MCP server on stdio
 
 Common options:
@@ -118,6 +120,25 @@ async function main() {
   if (cmd === 'setup-whisper') {
     const r = await downloadWhisperModel(opts.model || DEFAULT_WHISPER_MODEL);
     console.log(r.downloaded ? `Downloaded Whisper model ${r.name} (${r.sizeMB} MB) to ${r.path}` : `Whisper model ${r.name} already installed: ${r.path}`);
+    return;
+  }
+
+  if (cmd === 'install-skill') {
+    const targets = opts.target ? String(opts.target).split(',').map((s) => s.trim()).filter(Boolean) : ['copilot', 'claude', 'cursor', 'agents'];
+    const r = installDeconstructorSkill({
+      global: !opts.dir || Boolean(opts.global),
+      dir: opts.dir || null,
+      targets,
+      withMcp: Boolean(opts.withMcp),
+      homeDir: opts.home,
+    });
+    if (r.scope === 'workspace') {
+      console.log(`Installed video-production-deconstructor skill & agent configs into ${r.root} (${r.written.length} items).`);
+    } else {
+      console.log('Installed video-production-deconstructor skill globally:');
+      for (const item of r.installed) console.log(`  [${item.target}] ${item.path}`);
+      for (const m of r.mcpUpdated) console.log(`  [mcp]     ${m}`);
+    }
     return;
   }
 

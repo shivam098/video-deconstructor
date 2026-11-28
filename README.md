@@ -135,9 +135,21 @@ Tools:
 
 Every tool returns file paths. Agents that can open local files (Copilot, Claude Code, Cursor) view them directly. For clients that can't, such as Claude Desktop, pass `inline_images: N` to receive the first N images inline.
 
-### As a skill
+### As a skill (any machine, Cloud Code, Copilot, or Cursor)
 
-Copy or link `skills/video-production-deconstructor/` into your agent's skills folder (for example `~/.copilot/skills/` or `~/.claude/skills/`). Then ask things like:
+Install the skill (and optionally the MCP config) across **GitHub Copilot**, **Claude Code**, **Cursor**, and `~/.agents/skills/` in one command:
+
+```bash
+npx -y github:shivam098/video-deconstructor install-skill --global --with-mcp
+```
+
+Or wire a specific repository/workspace (for **GitHub Copilot Cloud Agent**, **Claude Code on the web**, or **Cursor Cloud Agents** — writes `.github/skills/`, `.claude/skills/`, `.cursor/skills/`, `.cursor/rules/`, `.mcp.json`, `.vscode/mcp.json`, and `.github/workflows/copilot-setup-steps.yml`):
+
+```bash
+npx -y github:shivam098/video-deconstructor install-skill --dir .
+```
+
+You can also copy or link `skills/video-production-deconstructor/` manually into `~/.copilot/skills/`, `~/.claude/skills/`, or `~/.cursor/skills/`. Then ask things like:
 
 > *Break down how this Kurzgesagt video was animated and give me a recipe to recreate the opening in After Effects: https://www.youtube.com/watch?v=fEjvSbI_PT4*
 

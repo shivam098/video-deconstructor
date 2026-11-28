@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "video-deconstructor": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "github:shivam098/video-deconstructor",
+        "mcp"
+      ]
+    }
+  }
+}

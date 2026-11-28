@@ -83,8 +83,11 @@ function pickInfo(info) {
 }
 
 const CAPTION_PREFERENCE = ['en', 'en-US', 'en-GB', 'en-orig'];
+// yt-dlp treats --sub-langs entries as regexes; this also catches regional
+// tracks such as en-IN or en-AU, which are picked after the preferred ones.
+export const CAPTION_LANGS = '^en(-[A-Za-z]+)?$';
 
-function findCaptionFile(dir, base) {
+export function findCaptionFile(dir, base) {
   let files;
   try { files = fs.readdirSync(dir).filter((f) => f.startsWith(`${base}.`) && /\.(vtt|srt)$/i.test(f)); } catch { return null; }
   for (const lang of CAPTION_PREFERENCE) {
@@ -129,7 +132,7 @@ async function acquireUrl(url, { start, end, maxHeight, cacheRoot }) {
     log('fetching captions');
     const c = await ytDlp([
       '--skip-download', '--no-playlist', '--write-subs', '--write-auto-subs',
-      '--sub-langs', CAPTION_PREFERENCE.join(','), '--sub-format', 'vtt/srt/best',
+      '--sub-langs', CAPTION_LANGS, '--sub-format', 'vtt/srt/best',
       '-o', path.join(mediaDir, 'captions.%(ext)s'), url,
     ], 300000);
     const file = findCaptionFile(mediaDir, 'captions');

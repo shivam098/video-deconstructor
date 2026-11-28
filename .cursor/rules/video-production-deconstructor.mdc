@@ -1,0 +1,7 @@
+---
+description: Reverse-engineer how a YouTube or local video was built (pacing, A/V sync, design system, motion curves, transitions, and recreation recipe) using video-deconstructor.
+globs:
+alwaysApply: false
+---
+
+Follow `.cursor/skills/video-production-deconstructor/SKILL.md` (or `skills/video-production-deconstructor/SKILL.md`) when asked to analyze or recreate a video's production style, animation, pacing, or transitions.

@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { parseTime, fmtTime, filterValue } from '../src/util.mjs';
 import { parseCaptions, buildAvTimeline, cutsNearNarration } from '../src/timeline.mjs';
 import { detectCuts, detectSoftTransitions, mergeCuts, computePacing, computeActivity, pickStyleFrameTimes } from '../src/metrics.mjs';
-import { youtubeId } from '../src/engine.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { youtubeId, CAPTION_LANGS, findCaptionFile } from '../src/engine.mjs';
+import { installDeconstructorSkill } from '../src/installer.mjs';
 
 test('parseTime / fmtTime', () => {
   assert.equal(parseTime(75), 75);
@@ -148,3 +152,44 @@ test('buildAvTimeline groups narration per shot', () => {
   assert.match(md, /\| 2 \| hard \| 00:02\.000 \| 2\.00 \| second \| silence 0\.5s @ 00:03\.000 \| \[style_01\.jpg\]\(style-frames\/style_01\.jpg\) \|/);
   assert.deepEqual(cutsNearNarration([{ t: 2 }], [{ start: 2.3 }]), { tolerance: 0.5, cuts: 1, nearCaptionStart: 1, share: 1 });
 });
+
+test('CAPTION_LANGS and findCaptionFile support regional English tracks like en-IN', () => {
+  const re = new RegExp(CAPTION_LANGS);
+  assert.ok(re.test('en'));
+  assert.ok(re.test('en-IN'));
+  assert.ok(re.test('en-AU'));
+  assert.ok(!re.test('hi'));
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-cap-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'captions.en-IN.vtt'), 'WEBVTT\n');
+    assert.equal(findCaptionFile(dir, 'captions'), 'captions.en-IN.vtt');
+    fs.writeFileSync(path.join(dir, 'captions.en.vtt'), 'WEBVTT\n');
+    assert.equal(findCaptionFile(dir, 'captions'), 'captions.en.vtt');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('installDeconstructorSkill populates global and workspace agent targets', () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-home-'));
+  const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-ws-'));
+  try {
+    const g = installDeconstructorSkill({ global: true, homeDir: tmpHome, withMcp: true });
+    assert.equal(g.installed.length, 4);
+    assert.ok(fs.existsSync(path.join(tmpHome, '.copilot', 'skills', 'video-production-deconstructor', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(tmpHome, '.claude', 'skills', 'video-production-deconstructor', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(tmpHome, '.cursor', 'skills', 'video-production-deconstructor', 'SKILL.md')));
+
+    const w = installDeconstructorSkill({ global: false, dir: tmpWs });
+    assert.equal(w.scope, 'workspace');
+    assert.ok(fs.existsSync(path.join(tmpWs, '.github', 'skills', 'video-production-deconstructor', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(tmpWs, '.claude', 'skills', 'video-production-deconstructor', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(tmpWs, '.cursor', 'rules', 'video-production-deconstructor.mdc')));
+    assert.ok(fs.existsSync(path.join(tmpWs, '.github', 'workflows', 'copilot-setup-steps.yml')));
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+    fs.rmSync(tmpWs, { recursive: true, force: true });
+  }
+});
+

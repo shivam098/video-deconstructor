@@ -122,33 +122,44 @@ export async function transcribe({ file, localStart = 0, dur, absStart = 0, outS
   if (!backend) throw new Error(`No Whisper backend found. ${whisperInstallHint()}`);
   if (!model) throw new Error('No Whisper model installed. Run "video-deconstructor setup-whisper" (or the setup_whisper MCP tool) first.');
   ensureDir(path.dirname(outSrt));
-  fs.rmSync(outSrt, { force: true });
+  const tmpSrt = `${outSrt}.${process.pid}.${Date.now()}.tmp.srt`;
   const ff = await requireTool('ffmpeg');
   const seek = ['-ss', localStart.toFixed(3), ...(dur ? ['-t', dur.toFixed(3)] : [])];
   const started = Date.now();
 
-  if (backend.kind === 'ffmpeg-filter') {
-    const attempt = async (gpu) => run(ff.cmd, [
-      ...ff.prefix, '-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...seek, '-i', file, '-vn', '-sn',
-      '-af', `aformat=sample_rates=16000:channel_layouts=mono,whisper=model=${filterValue(model.path)}:language=${language}`
-        + `:translate=${translate ? 'true' : 'false'}:use_gpu=${gpu ? 'true' : 'false'}:queue=20:destination=${filterValue(outSrt)}:format=srt`,
-      '-f', 'null', '-',
-    ]);
-    let r = await attempt(true);
-    if (r.code !== 0) r = await attempt(false);
-    if (r.code !== 0) throw new Error(`Whisper transcription failed (${describeExit(r)}): ${r.stderr.trim().slice(-400)}`);
-  } else {
-    const wav = outSrt.replace(/\.srt$/i, '') + '.16k.wav';
-    const x = await run(ff.cmd, [...ff.prefix, '-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...seek, '-i', file, '-vn', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav]);
-    if (x.code !== 0) throw new Error(`Audio extraction failed (${describeExit(x)}): ${x.stderr.trim().slice(-300)}`);
-    try {
-      const r = await run(backend.cmd, ['-m', model.path, '-f', wav, '-l', language, ...(translate ? ['-tr'] : []), '-osrt', '-of', outSrt.replace(/\.srt$/i, '')]);
-      if (r.code !== 0) throw new Error(`whisper-cli failed (${describeExit(r)}): ${(r.stderr || r.stdout).trim().slice(-400)}`);
-    } finally {
-      fs.rmSync(wav, { force: true });
+  try {
+    if (backend.kind === 'ffmpeg-filter') {
+      const attempt = async (gpu) => run(ff.cmd, [
+        ...ff.prefix, '-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...seek, '-i', file, '-vn', '-sn',
+        '-af', `aformat=sample_rates=16000:channel_layouts=mono,whisper=model=${filterValue(model.path)}:language=${language}`
+          + `:translate=${translate ? 'true' : 'false'}:use_gpu=${gpu ? 'true' : 'false'}:queue=20:destination=${filterValue(tmpSrt)}:format=srt`,
+        '-f', 'null', '-',
+      ]);
+      let r = await attempt(true);
+      if (r.code !== 0) r = await attempt(false);
+      if (r.code !== 0) throw new Error(`Whisper transcription failed (${describeExit(r)}): ${r.stderr.trim().slice(-400)}`);
+    } else {
+      const baseTmp = tmpSrt.replace(/\.srt$/i, '');
+      const wav = `${baseTmp}.16k.wav`;
+      const x = await run(ff.cmd, [...ff.prefix, '-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...seek, '-i', file, '-vn', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav]);
+      if (x.code !== 0) throw new Error(`Audio extraction failed (${describeExit(x)}): ${x.stderr.trim().slice(-300)}`);
+      try {
+        const r = await run(backend.cmd, ['-m', model.path, '-f', wav, '-l', language, ...(translate ? ['-tr'] : []), '-osrt', '-of', baseTmp]);
+        if (r.code !== 0) throw new Error(`whisper-cli failed (${describeExit(r)}): ${(r.stderr || r.stdout).trim().slice(-400)}`);
+      } finally {
+        fs.rmSync(wav, { force: true });
+      }
     }
+    if (!fs.existsSync(tmpSrt)) throw new Error('Whisper produced no transcript (the audio may contain no speech).');
+    try {
+      fs.renameSync(tmpSrt, outSrt);
+    } catch {
+      fs.copyFileSync(tmpSrt, outSrt);
+      fs.rmSync(tmpSrt, { force: true });
+    }
+  } finally {
+    fs.rmSync(tmpSrt, { force: true });
   }
-  if (!fs.existsSync(outSrt)) throw new Error('Whisper produced no transcript (the audio may contain no speech).');
   const cues = parseCaptions(fs.readFileSync(outSrt, 'utf8'), { rolling: false })
     .map((c) => ({ start: round(c.start + absStart), end: round(c.end + absStart), text: c.text }));
   return { cues, srt: outSrt, backend: backend.kind, model: model.name, elapsedSec: round((Date.now() - started) / 1000, 1) };
